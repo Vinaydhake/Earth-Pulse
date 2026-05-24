@@ -1,0 +1,405 @@
+IMPORTANT: MODIFY THE EXISTING EARTHPULSE PROJECT ONLY.
+
+DO NOT rebuild from scratch.
+
+Take full context from the existing EarthPulse project and preserve all current functionality.
+
+Maintain ALL existing:
+
+- Globe rendering
+- Country pages
+- India state maps
+- District/city map navigation
+- K-means clustering
+- Linear regression forecasting
+- Personal Emissions Analyzer
+- Existing backend APIs
+- Existing deployment setup
+- Existing database logic
+- Existing routes
+- Existing charts
+- Existing animations
+- Existing dark glassmorphism design
+- Existing EarthPulse branding
+
+Preserve architecture.
+
+Only EXTEND functionality.
+
+DO NOT BREAK WORKING FEATURES.
+
+=================================================
+FEATURE 1:
+MASSIVE INDIA DISTRICT EMISSIONS EXPANSION
+=================================================
+
+Current problem:
+
+Only a few cities exist.
+
+Need near-complete India district intelligence.
+
+Expand dataset to:
+
+700–1000+ districts and major cities.
+
+Include ALL states and union territories.
+
+States:
+
+Andhra Pradesh
+Arunachal Pradesh
+Assam
+Bihar
+Chhattisgarh
+Goa
+Gujarat
+Haryana
+Himachal Pradesh
+Jharkhand
+Karnataka
+Kerala
+Madhya Pradesh
+Maharashtra
+Manipur
+Meghalaya
+Mizoram
+Nagaland
+Odisha
+Punjab
+Rajasthan
+Sikkim
+Tamil Nadu
+Telangana
+Tripura
+Uttar Pradesh
+Uttarakhand
+West Bengal
+
+Union Territories:
+
+Delhi
+Jammu & Kashmir
+Ladakh
+Chandigarh
+Puducherry
+Lakshadweep
+Andaman & Nicobar
+Dadra & Nagar Haveli and Daman & Diu
+
+Generate realistic district data.
+
+Include:
+
+{
+districtId,
+name,
+stateCode,
+countryCode:"IND",
+estimatedEmissions,
+population,
+latitude,
+longitude,
+historicalEmissions[],
+industrialActivity,
+transportActivity,
+urbanizationRate,
+forestCoverage,
+energyConsumption,
+sectors[]
+}
+
+Generate realistic values.
+
+Do NOT hardcode intensity labels.
+
+Compute dynamically:
+
+<8 Mt → low → green
+8–15 Mt → medium → yellow
+15–30 Mt → high → orange
+>30 Mt → very-high → red
+
+Bubble color must always derive from emissions.
+
+Bubble size:
+
+sqrt(emissions)*1.2
+
+Clamp:
+
+6–24
+
+Hover popup:
+
+District
+Population
+Emissions
+Sector breakdown
+Forecast trend
+AI climate risk
+Renewable recommendation
+
+Keep state navigation unchanged.
+
+Keep GeoJSON compatibility.
+
+Do not break current map rendering.
+
+=================================================
+FEATURE 2:
+AI DISTRICT POLLUTION EARLY WARNING SYSTEM
+=================================================
+
+Create AI district hotspot prediction.
+
+Goal:
+
+Predict districts likely to become future high-emission zones.
+
+Pure TypeScript.
+
+No LLMs.
+No OpenAI.
+No external AI APIs.
+
+Implement Random Forest style classification.
+
+Inputs:
+
+historical emissions
+population growth
+industrial activity
+transport activity
+urbanization
+forest coverage
+energy consumption
+
+Create:
+
+predictDistrictRisk()
+
+Returns:
+
+{
+district,
+riskProbability,
+riskLevel,
+trend,
+topFactors[],
+confidence
+}
+
+Risk:
+
+0–25 → Low
+26–50 → Moderate
+51–75 → High
+76–100 → Critical
+
+Example:
+
+Kanpur:
+84%
+
+Pune:
+65%
+
+Nagpur:
+72%
+
+Generate explanations:
+
+"Rapid industrialization and transport growth are increasing emissions"
+
+=================================================
+UI:
+=================================================
+
+Add panel:
+
+AI Early Warning
+
+Show:
+
+Risk %
+Trend
+Contributing factors
+Confidence
+Alert badge
+
+Colors:
+
+green
+yellow
+orange
+red
+
+Critical:
+
+"Emission hotspot likely in next 3–5 years"
+
+Add pulse animation.
+
+=================================================
+FEATURE 3:
+AI RENEWABLE ENERGY RECOMMENDATION ENGINE
+=================================================
+
+Create district-level renewable recommendations.
+
+Pure TypeScript.
+
+Inputs:
+
+sunlight
+rainfall
+wind score
+forest coverage
+land availability
+temperature
+industry profile
+population
+emissions
+
+Evaluate:
+
+Solar
+Wind
+Hydro
+Biomass
+
+Create:
+
+renewableSuitabilityScore()
+
+Returns:
+
+{
+bestOption,
+confidence,
+secondaryOptions[],
+co2ReductionPotential,
+reasoning
+}
+
+Examples:
+
+Rajasthan:
+
+Solar
+
+Himachal:
+
+Hydro
+
+Punjab:
+
+Biomass
+
+Tamil Nadu:
+
+Wind
+
+=================================================
+UI:
+=================================================
+
+Create panel:
+
+AI Renewable Advisor
+
+Display:
+
+recommended energy source
+confidence
+reasoning
+CO₂ reduction potential
+
+Icons:
+
+☀ Solar
+🌬 Wind
+💧 Hydro
+🌱 Biomass
+
+=================================================
+FEATURE 4:
+ANOMALY DETECTION
+=================================================
+
+Implement Z-score anomaly detection.
+
+Detect:
+
+districts with unusual emissions.
+
+Examples:
+
+"Chandrapur emissions unusually high relative to neighboring districts"
+
+Display:
+
+Emission anomaly detected
+
+Add red pulse animation.
+
+=================================================
+FEATURE 5:
+WHAT-IF AI SIMULATOR
+=================================================
+
+Create:
+
+"What if..." panel
+
+Sliders:
+
+renewables %
+EV adoption %
+public transport %
+industrial growth %
+
+Predict future emissions.
+
+Show:
+
+Projected reduction %
+
+Live chart updates
+
+=================================================
+ADVANCED MAP CONTROLS
+=================================================
+
+Create layer toggles:
+
+Current Emissions
+Future Risk
+Renewable Potential
+Anomaly Layer
+
+Allow switching without breaking map interactions.
+
+=================================================
+SAFETY RULES
+=================================================
+
+DO NOT BREAK:
+
+existing routes
+existing APIs
+globe rendering
+country pages
+Personal Emissions Analyzer
+existing K-means clustering
+existing forecasting
+existing deployment setup
+existing styles
+existing transitions
+
+Reuse current architecture.
+
+Extend safely.
+
+Preserve performance.

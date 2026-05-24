@@ -7,8 +7,14 @@ import {
   ZoomableGroup,
 } from "react-simple-maps";
 import { useGetStateEmissions, useGetCityEmissions } from "@workspace/api-client-react";
+import { useGetDistrictEmissions, type DistrictEmission } from "@/lib/district-hooks";
+import {
+  predictDistrictRisk,
+  renewableSuitabilityScore,
+  detectDistrictAnomalies,
+} from "@/lib/ai-ml";
 import { getIntensityColor } from "@/lib/utils";
-import { Loader2, Users, Activity, Zap, Layers } from "lucide-react";
+import { Loader2, Users, Activity, Zap, Layers, Brain } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 /**
@@ -226,16 +232,57 @@ const IndiaMap = memo(({ onStateClick }: { countryCode: string; onStateClick?: (
 });
 IndiaMap.displayName = "IndiaMap";
 
+// ---- LAYER TOGGLE ----
+type DistrictLayer = "emissions" | "risk" | "renewable" | "anomaly";
+
+const LAYER_TABS: { id: DistrictLayer; label: string; emoji: string }[] = [
+  { id: "emissions", label: "Emissions",  emoji: "🌡" },
+  { id: "risk",      label: "AI Risk",    emoji: "⚠" },
+  { id: "renewable", label: "Renewable",  emoji: "☀" },
+  { id: "anomaly",   label: "Anomaly",    emoji: "🔍" },
+];
+
+const RENEWABLE_COLORS: Record<string, string> = {
+  Solar: "#EAB308", Wind: "#38BDF8", Hydro: "#818CF8", Biomass: "#4ADE80",
+};
+
+function districtLayerColor(d: DistrictEmission, layer: DistrictLayer, riskMap: Map<string, ReturnType<typeof predictDistrictRisk>> | null, renewMap: Map<string, ReturnType<typeof renewableSuitabilityScore>> | null, anomMap: Map<string, ReturnType<typeof detectDistrictAnomalies>[0]> | null): string {
+  if (layer === "risk" && riskMap) {
+    const r = riskMap.get(d.districtId);
+    if (!r) return "#64748B";
+    return r.riskProbability >= 76 ? "#EF4444" : r.riskProbability >= 51 ? "#F97316" : r.riskProbability >= 26 ? "#EAB308" : "#22C55E";
+  }
+  if (layer === "renewable" && renewMap) {
+    const r = renewMap.get(d.districtId);
+    return r ? (RENEWABLE_COLORS[r.bestOption] ?? "#64748B") : "#64748B";
+  }
+  if (layer === "anomaly" && anomMap) {
+    const a = anomMap.get(d.districtId);
+    if (!a) return "#64748B";
+    return a.isAnomaly ? (a.direction === "high" ? "#EF4444" : "#22C55E") : "#64748B";
+  }
+  return getIntensityColor(cityIntensityFromEmissions(d.estimatedEmissions));
+}
+
 // ---- STATE CITY MAP ----
 const StateCityMap = memo(({
   countryCode,
   stateCode,
+  onDistrictSelect,
 }: {
   countryCode: string;
   stateCode: string;
+  onDistrictSelect?: (d: DistrictEmission | null) => void;
 }) => {
-  const { data: citiesData, isLoading } = useGetCityEmissions(countryCode, stateCode);
+  const isIndia = countryCode === "IND";
+  const { data: citiesData, isLoading: citiesLoading } = useGetCityEmissions(countryCode, stateCode);
+  const { data: districtsRaw, isLoading: districtsLoading } = useGetDistrictEmissions(countryCode, stateCode);
+
+  const useDistricts = isIndia && (districtsRaw?.length ?? 0) > 0;
+  const isLoading = useDistricts ? districtsLoading : citiesLoading;
+
   const [tooltip, setTooltip] = useState<TooltipState>({ x: 0, y: 0, visible: false, data: null });
+  const [activeLayer, setActiveLayer] = useState<DistrictLayer>("emissions");
   const containerRef = useRef<HTMLDivElement>(null);
 
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
@@ -245,6 +292,22 @@ const StateCityMap = memo(({
     }
   }, []);
 
+  // Batch AI computations for all districts
+  const riskMap = useMemo(() => {
+    if (!useDistricts || !districtsRaw) return null;
+    return new Map(districtsRaw.map((d) => [d.districtId, predictDistrictRisk(d)]));
+  }, [useDistricts, districtsRaw]);
+
+  const renewMap = useMemo(() => {
+    if (!useDistricts || !districtsRaw) return null;
+    return new Map(districtsRaw.map((d) => [d.districtId, renewableSuitabilityScore(d, stateCode)]));
+  }, [useDistricts, districtsRaw, stateCode]);
+
+  const anomMap = useMemo(() => {
+    if (!useDistricts || !districtsRaw) return null;
+    return new Map(detectDistrictAnomalies(districtsRaw).map((a) => [a.districtId, a]));
+  }, [useDistricts, districtsRaw]);
+
   if (isLoading) {
     return (
       <div className="w-full h-full flex items-center justify-center">
@@ -253,7 +316,7 @@ const StateCityMap = memo(({
     );
   }
 
-  if (!citiesData || citiesData.length === 0) {
+  if (!useDistricts && (!citiesData || citiesData.length === 0)) {
     return (
       <div className="w-full h-full flex items-center justify-center flex-col gap-4 text-center px-8">
         <Layers className="w-12 h-12 text-muted-foreground" />
@@ -265,13 +328,12 @@ const StateCityMap = memo(({
     );
   }
 
-  // Use India map base for Indian states
-  const isIndia = countryCode === "IND";
+  // Choose data source
+  const pointData = useDistricts ? (districtsRaw ?? []) : (citiesData ?? []);
   const mapGeoUrl = isIndia ? INDIA_GEOJSON_URL : WORLD_ATLAS_URL;
 
-  // Find city coords bounds to compute center/zoom
-  const lats = citiesData.map((c) => c.latitude);
-  const lngs = citiesData.map((c) => c.longitude);
+  const lats = pointData.map((c) => c.latitude);
+  const lngs = pointData.map((c) => c.longitude);
   const centerLat = (Math.min(...lats) + Math.max(...lats)) / 2;
   const centerLng = (Math.min(...lngs) + Math.max(...lngs)) / 2;
   const latSpan = Math.max(...lats) - Math.min(...lats);
@@ -280,6 +342,27 @@ const StateCityMap = memo(({
 
   return (
     <div ref={containerRef} className="w-full h-full relative" onMouseMove={handleMouseMove}>
+      {/* Layer toggles for India districts */}
+      {useDistricts && (
+        <div className="absolute bottom-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 px-2 py-1.5 rounded-full bg-panel/90 backdrop-blur-md border border-white/10 shadow-xl">
+          <Brain className="w-3.5 h-3.5 text-violet-400 mr-1" />
+          {LAYER_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveLayer(tab.id)}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium transition-all ${
+                activeLayer === tab.id
+                  ? "bg-primary text-white shadow"
+                  : "text-muted-foreground hover:text-white hover:bg-white/10"
+              }`}
+            >
+              <span>{tab.emoji}</span>
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <ComposableMap
         projection="geoMercator"
         projectionConfig={{ scale, center: [centerLng, centerLat] }}
@@ -307,41 +390,75 @@ const StateCityMap = memo(({
           </Geographies>
         )}
 
-        {citiesData.map((city) => {
-          const derivedIntensity = cityIntensityFromEmissions(city.estimatedEmissions);
-          const color = getIntensityColor(derivedIntensity);
-          const size = Math.max(6, Math.min(24, Math.sqrt(city.estimatedEmissions) * 1.2));
-          return (
-            <Marker key={city.cityId} coordinates={[city.longitude, city.latitude]}>
-              <g
-                className="cursor-pointer"
-                onMouseEnter={() =>
-                  setTooltip((prev) => ({
-                    ...prev,
-                    visible: true,
-                    data: {
-                      name: city.name,
-                      totalEmissions: city.estimatedEmissions,
-                      population: city.population,
-                      emissionsPerCapita: parseFloat((city.estimatedEmissions * 1e6 / city.population).toFixed(2)),
-                      intensityLevel: derivedIntensity,
-                      sectors: city.sectors,
-                    },
-                  }))
-                }
-                onMouseLeave={() =>
-                  setTooltip((prev) => ({ ...prev, visible: false, data: null }))
-                }
-              >
-                {/* Glow ring */}
-                <circle r={size * 1.8} fill={color} fillOpacity={0.08} />
-                <circle r={size * 1.2} fill={color} fillOpacity={0.15} />
-                {/* Main bubble */}
-                <circle r={size} fill={color} fillOpacity={0.7} stroke={color} strokeWidth={1.5} />
-                <circle r={size * 0.35} fill="#fff" fillOpacity={0.9} />
-                {/* Label */}
-                <text
-                  textAnchor="middle"
+        {useDistricts
+          ? (districtsRaw ?? []).map((dist) => {
+              const color = districtLayerColor(dist, activeLayer, riskMap, renewMap, anomMap);
+              const size = Math.max(5, Math.min(22, Math.sqrt(dist.estimatedEmissions) * 1.1));
+              const riskResult = riskMap?.get(dist.districtId);
+              return (
+                <Marker key={dist.districtId} coordinates={[dist.longitude, dist.latitude]}>
+                  <g
+                    className="cursor-pointer"
+                    onMouseEnter={() => {
+                      setTooltip((prev) => ({
+                        ...prev, visible: true,
+                        data: {
+                          name: dist.name,
+                          totalEmissions: dist.estimatedEmissions,
+                          population: dist.population,
+                          emissionsPerCapita: parseFloat((dist.estimatedEmissions * 1e6 / dist.population).toFixed(2)),
+                          intensityLevel: cityIntensityFromEmissions(dist.estimatedEmissions),
+                          sectors: dist.sectors,
+                        },
+                      }));
+                      onDistrictSelect?.(dist);
+                    }}
+                    onMouseLeave={() => {
+                      setTooltip((prev) => ({ ...prev, visible: false, data: null }));
+                    }}
+                  >
+                    <circle r={size * 1.6} fill={color} fillOpacity={0.07} />
+                    <circle r={size} fill={color} fillOpacity={activeLayer === "anomaly" && riskResult && riskResult.riskProbability > 50 ? 0.85 : 0.65} stroke={color} strokeWidth={1.2} />
+                    <circle r={size * 0.3} fill="#fff" fillOpacity={0.85} />
+                  </g>
+                </Marker>
+              );
+            })
+          : (citiesData ?? []).map((city) => {
+              const derivedIntensity = cityIntensityFromEmissions(city.estimatedEmissions);
+              const color = getIntensityColor(derivedIntensity);
+              const size = Math.max(6, Math.min(24, Math.sqrt(city.estimatedEmissions) * 1.2));
+              return (
+                <Marker key={city.cityId} coordinates={[city.longitude, city.latitude]}>
+                  <g
+                    className="cursor-pointer"
+                    onMouseEnter={() =>
+                      setTooltip((prev) => ({
+                        ...prev,
+                        visible: true,
+                        data: {
+                          name: city.name,
+                          totalEmissions: city.estimatedEmissions,
+                          population: city.population,
+                          emissionsPerCapita: parseFloat((city.estimatedEmissions * 1e6 / city.population).toFixed(2)),
+                          intensityLevel: derivedIntensity,
+                          sectors: city.sectors,
+                        },
+                      }))
+                    }
+                    onMouseLeave={() =>
+                      setTooltip((prev) => ({ ...prev, visible: false, data: null }))
+                    }
+                  >
+                    {/* Glow ring */}
+                    <circle r={size * 1.8} fill={color} fillOpacity={0.08} />
+                    <circle r={size * 1.2} fill={color} fillOpacity={0.15} />
+                    {/* Main bubble */}
+                    <circle r={size} fill={color} fillOpacity={0.7} stroke={color} strokeWidth={1.5} />
+                    <circle r={size * 0.35} fill="#fff" fillOpacity={0.9} />
+                    {/* Label */}
+                    <text
+                      textAnchor="middle"
                   y={-size - 6}
                   fontSize={9}
                   fontWeight="bold"

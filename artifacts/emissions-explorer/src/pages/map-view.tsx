@@ -4,8 +4,10 @@ import { TopNav } from "@/components/layout/top-nav";
 import { CountryMap, StateCityMap } from "@/components/visualizations/country-map";
 import { GlassCard } from "@/components/ui/glass-card";
 import { BottomLegend } from "@/components/layout/legend";
-import { ArrowLeft, ChevronRight, MapPin, Map, Building2 } from "lucide-react";
+import { ArrowLeft, ChevronRight, MapPin, Map, Building2, Brain, X } from "lucide-react";
 import { useGetCountryEmissionDetail, useGetStateEmissions } from "@workspace/api-client-react";
+import { useGetDistrictEmissions, type DistrictEmission } from "@/lib/district-hooks";
+import { AIDistrictPanel } from "@/components/panels/ai-district-panel";
 import { motion, AnimatePresence } from "framer-motion";
 import { getIntensityColor, getIntensityTextClass } from "@/lib/utils";
 
@@ -21,18 +23,37 @@ export default function MapView() {
   const countryCode = params?.code ?? "";
   const [drillLevel, setDrillLevel] = useState<DrillLevel>("country");
   const [selectedState, setSelectedState] = useState<StateInfo | null>(null);
+  const [selectedDistrict, setSelectedDistrict] = useState<DistrictEmission | null>(null);
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
 
   const { data: countryData } = useGetCountryEmissionDetail(countryCode);
   const { data: statesData } = useGetStateEmissions(countryCode);
 
+  // Fetch all districts for the selected state (needed for anomaly z-scores)
+  const { data: allDistricts } = useGetDistrictEmissions(
+    countryCode,
+    selectedState?.stateCode ?? ""
+  );
+
   const handleStateClick = useCallback((stateCode: string, stateName: string) => {
     setSelectedState({ stateCode, stateName });
     setDrillLevel("state");
+    setSelectedDistrict(null);
+    setAiPanelOpen(false);
   }, []);
 
   const handleBackToCountry = useCallback(() => {
     setDrillLevel("country");
     setSelectedState(null);
+    setSelectedDistrict(null);
+    setAiPanelOpen(false);
+  }, []);
+
+  const handleDistrictSelect = useCallback((d: DistrictEmission | null) => {
+    if (d) {
+      setSelectedDistrict(d);
+      setAiPanelOpen(true);
+    }
   }, []);
 
   const stateEmission = selectedState
@@ -72,6 +93,7 @@ export default function MapView() {
                 <StateCityMap
                   countryCode={countryCode}
                   stateCode={selectedState.stateCode}
+                  onDistrictSelect={handleDistrictSelect}
                 />
               )}
             </motion.div>
@@ -249,6 +271,42 @@ export default function MapView() {
 
         {/* Legend */}
         <BottomLegend />
+
+        {/* AI District Intelligence Panel — right side drawer */}
+        <AnimatePresence>
+          {aiPanelOpen && selectedDistrict && allDistricts && allDistricts.length > 0 && (
+            <motion.div
+              key="ai-panel"
+              initial={{ opacity: 0, x: 40 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 40 }}
+              transition={{ duration: 0.35 }}
+              className="absolute top-4 right-4 bottom-20 z-40 w-80 flex flex-col"
+            >
+              <div className="rounded-2xl border border-white/10 bg-panel/90 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col h-full">
+                {/* Panel header */}
+                <div className="flex items-center gap-2 px-4 py-3 border-b border-white/8 bg-white/3 flex-shrink-0">
+                  <Brain className="w-4 h-4 text-violet-400" />
+                  <span className="text-xs font-semibold text-white uppercase tracking-wider">AI District Intelligence</span>
+                  <button
+                    className="ml-auto text-muted-foreground hover:text-white transition-colors"
+                    onClick={() => setAiPanelOpen(false)}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {/* Panel body — scrollable */}
+                <div className="flex-1 overflow-y-auto p-3">
+                  <AIDistrictPanel
+                    district={selectedDistrict}
+                    stateCode={selectedState?.stateCode ?? ""}
+                    allDistricts={allDistricts}
+                  />
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
     </div>
   );

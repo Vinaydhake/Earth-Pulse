@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { countryEmissions, getCountryByCode, getAllCountrySummaries } from "../data/country_emissions.js";
 import { getStatesByCountry, getStateByCode } from "../data/state_emissions.js";
 import { getCitiesByState } from "../data/city_emissions.js";
+import { getDistrictsByState } from "../data/district_emissions.js";
 
 const router: IRouter = Router();
 
@@ -40,6 +41,12 @@ router.get("/countries/:countryCode/states/:stateCode/cities", (req, res) => {
   }
   const cities = getCitiesByState(countryCode.toUpperCase(), stateCode.toUpperCase());
   res.json(cities);
+});
+
+router.get("/countries/:countryCode/states/:stateCode/districts", (req, res) => {
+  const { countryCode, stateCode } = req.params;
+  const districts = getDistrictsByState(stateCode.toUpperCase());
+  res.json(districts);
 });
 
 router.get("/global-stats", (_req, res) => {
